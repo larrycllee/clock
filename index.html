@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>放大鏡時鐘</title>
+<meta name="claude:search" content="全螢幕動態時鐘，有六種放大刻度盤樣式。左右滑動換樣式，點一下切換黑底與白底。Zoom clock.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="時鐘"></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),C=[540,1004];
+const RED='#f00',GRN='#00c000',BLU='#2020ff';
+let style=0,light=false,fg='#fff';
+try{style=(+localStorage.getItem('s')||0)%6;light=localStorage.getItem('l')==='1'}catch(e){}
+
+const U=a=>[Math.sin(a*Math.PI/180),-Math.cos(a*Math.PI/180)];
+const P=(o,r,a)=>{const u=U(a);return[o[0]+r*u[0],o[1]+r*u[1]]};
+const mod=(v,n)=>((v%n)+n)%n;
+function line(p,q,w,c=fg){g.beginPath();g.moveTo(...p);g.lineTo(...q);g.lineWidth=w;g.strokeStyle=c;g.stroke()}
+const ray=(o,r1,r2,a,w,c)=>line(P(o,r1,a),P(o,r2,a),w,c);
+function text(t,p,size,c=fg){g.fillStyle=c;g.font=size+'px -apple-system,Roboto,sans-serif';g.fillText(t,...p)}
+function range(o,r){
+  const span=r>1500?1500/r*57.3:180;
+  return[Math.atan2(C[0]-o[0],o[1]-C[1])*180/Math.PI,span];
+}
+function arc(o,r,c){
+  const[m,s]=range(o,r);
+  g.beginPath();g.arc(o[0],o[1],r,(m-s-90)*Math.PI/180,(m+s-90)*Math.PI/180);
+  g.lineWidth=7;g.strokeStyle=c;g.stroke();
+}
+function ticks(o,r,step,f){
+  const[m,s]=range(o,r);
+  const a=s===180?0:Math.ceil((m-s)/step),b=s===180?Math.round(360/step)-1:Math.floor((m+s)/step);
+  for(let k=a;k<=b;k++)f(k*step,k);
+}
+const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'fedcg',7:'fabc',8:'abcdefg',9:'gfabc'};
+function seg(str,p,h){
+  const w=h*.4,gap=h*.22,wid=ch=>ch===':'?gap:w+gap;
+  let x=p[0]-([...str].reduce((n,ch)=>n+wid(ch),0)-gap)/2,y=p[1]-h/2,t=h*.075;
+  for(const ch of str){
+    if(ch===':'){line([x,y+h*.25],[x,y+h*.4],t);line([x,y+h*.65],[x,y+h*.8],t)}
+    else{const S={a:[0,0,w,0],b:[w,0,w,h/2],c:[w,h/2,w,h],d:[0,h,w,h],e:[0,h/2,0,h],f:[0,0,0,h/2],g:[0,h/2,w,h/2]};
+      for(const k of SEG[ch]){const[a,b,c,d]=S[k];line([x+a,y+b],[x+c,y+d],t)}}
+    x+=wid(ch);
+  }
+}
+
+const faces=[
+function(t){ // 分秒雙圈
+  const a=t.S*6,u=U(a),O=[C[0]-560*u[0],C[1]-560*u[1]],G=[C[0]+940*u[0],C[1]+940*u[1]];
+  arc(O,770,RED);arc(G,1150,GRN);
+  for(let i=0;i<60;i++){
+    ray(O,702,752,i*6,8,'#808080');
+    text(i,P(O,820,i*6),56,i===Math.floor(t.S)?fg:'#707070');
+    const b=a+180+(i-t.M)*6;
+    ray(G,1080,1135,b,8,'#808080');
+    text(i,P(G,1220,b),70,i===Math.floor(t.M)?fg:'#707070');
+  }
+  line(P(C,196,a),P(C,-196,a),16);
+},
+function(t){ // 藍色四環
+  const a=t.H*30,O=P(C,-1053,a);
+  arc(O,773,BLU);
+  ticks(O,773,5,(b,k)=>ray(O,k%6?725:675,758,b,7));
+  for(let i=1;i<=12;i++)text(i,P(O,848,i*30),110);
+  line(P(C,-392,a),P(C,392,a),16);
+  const scale=(d,R,V,px,n,every,size)=>{
+    const o=P(C,d-R,a),deg=px/R*57.3,span=Math.ceil(1400/px);
+    arc(o,R,BLU);
+    for(let v=Math.ceil((V-span)/every)*every;v<=V+span;v+=every){
+      const b=a+(v-V)*deg,long=v%10===0;
+      ray(o,R-(long?90:65),R-30,b,8);
+      if(n!==60||long)text(mod(v,n),P(o,R+60,b),size);
+    }
+  };
+  scale(0,10000,t.M,49,60,10,85);
+  scale(230,40000,t.M%10,243,10,1,70);
+  scale(415,60000,t.S,41,60,1,56);
+},
+function(t){ // 放大秒盤
+  const a=t.S*6,O=P(C,-8270,a);
+  arc(O,8300,RED);
+  ticks(O,8300,.6,(b,k)=>{
+    const long=mod(k,10)===0;
+    ray(O,long?8155:8230,8265,b,7);
+    seg(String(mod(k,10)),P(O,8348,b),48);
+    if(long)seg(String(mod(k/10,60)).padStart(2,'0'),P(O,8450,b),68);
+  });
+  line(C,P(C,-1800,a),15);
+  seg(t.hm,P(C,420,a),95);
+},
+function(t){ // 超大指針鐘
+  const a=t.S*6,O=P(C,-1405,a),Q=P(C,-6530,a);
+  arc(O,1420,RED);arc(Q,7000,RED);
+  ticks(O,1420,6,(b,k)=>ray(O,k%5?1345:1305,1400,b,7));
+  for(let i=1;i<=12;i++)text(i,P(O,1530,i*30),105);
+  ticks(Q,7000,.6,(b,k)=>ray(Q,k%10?6925:6855,6988,b,6));
+  ray(Q,6850,6990,a,28);
+  ray(O,0,1405,a,14);ray(O,0,1300,t.M*6,20);ray(O,0,1050,t.H*30,28);
+},
+function(t){ // 時分秒三圈
+  const a=t.M*6,B=P(C,-1413,a),G=P(C,-2810,a),R=P(C,1413,a);
+  arc(B,1106,BLU);arc(G,2830,GRN);arc(R,1000,RED);
+  for(let h=1;h<=12;h++){const b=a+(h-t.H)*30;ray(B,1130,1215,b,8);text(h,P(B,1015,b),140)}
+  ticks(G,2830,1,(b,k)=>{
+    const long=mod(k,6)===0;
+    ray(G,long?2605:2745,2802,b,7);
+    if(long)text(mod(k/6,60),P(G,2935,b),100);
+  });
+  for(let n=0;n<60;n++){const b=a+180+(n-t.S)*6;ray(R,938,980,b,7);text(n,P(R,1048,b),44)}
+  line(C,P(C,-280,a),22);line(P(C,420,a),R,16);
+},
+function(t){ // 大秒盤
+  const a=t.S*6,O=P(C,-2800,a);
+  arc(O,2830,RED);
+  ticks(O,2830,.6,(b,k)=>ray(O,k%10?2747:2607,2802,b,7));
+  for(let i=1;i<=12;i++)text(i,P(O,3080,i*30),230);
+  ray(O,0,2800,a,15);
+}];
+
+function draw(){
+  const d=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+  g.setTransform(1,0,0,1,0,0);
+  g.fillStyle=light?'#fff':'#000';g.fillRect(0,0,cv.width,cv.height);
+  fg=light?'#000':'#fff';
+  const k=Math.min(w/1080,h/1500)*d;
+  g.setTransform(k,0,0,k,cv.width/2-C[0]*k,cv.height/2-C[1]*k);
+  g.textAlign='center';g.textBaseline='middle';
+  const n=new Date(),S=n.getSeconds()+n.getMilliseconds()/1000,M=n.getMinutes()+S/60;
+  const two=v=>String(v).padStart(2,'0');
+  faces[style]({S,M,H:n.getHours()%12+M/60,hm:two(n.getHours()%12||12)+':'+two(n.getMinutes())});
+  requestAnimationFrame(draw);
+}
+let x0=null,lock;
+async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch(e){}}
+function save(){try{localStorage.setItem('s',style);localStorage.setItem('l',light?'1':'0')}catch(e){}}
+function change(d){style=mod(style+d,6);save()}
+cv.addEventListener('pointerdown',e=>x0=e.clientX);
+cv.addEventListener('pointerup',e=>{
+  if(x0===null)return;const dx=e.clientX-x0;x0=null;awake();
+  if(Math.abs(dx)>40)change(dx<0?1:-1);else{light=!light;save()}
+});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')change(1);if(e.key==='ArrowLeft')change(-1);if(e.key===' '){light=!light;save()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake()});
+awake();draw();
+</script>
+</body>
+</html>
