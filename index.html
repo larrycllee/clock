@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000}
-canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (display-mode:standalone){canvas{height:100vh}}
 </style>
 </head>
 <body>
@@ -20,6 +21,12 @@ const RED='#f00',GRN='#00c000',BLU='#2020ff';
 let style=0,light=false,fg='#fff';
 try{style=(+localStorage.getItem('s')||0)%6;light=localStorage.getItem('l')==='1'}catch(e){}
 
+let t0=0,acc=0;try{t0=+localStorage.getItem('t')||0;acc=+localStorage.getItem('a')||0}catch(e){}
+function startPause(){if(style!==2)return;if(t0){acc+=Date.now()-t0;t0=0}else t0=Date.now();save()}
+function reset(){t0=0;acc=0;save()}
+const two=v=>String(v).padStart(2,'0');
+function paint(){document.documentElement.style.background=document.body.style.background=light?'#fff':'#000'}
+function toggle(){light=!light;paint();save()}
 const U=a=>[Math.sin(a*Math.PI/180),-Math.cos(a*Math.PI/180)];
 const P=(o,r,a)=>{const u=U(a);return[o[0]+r*u[0],o[1]+r*u[1]]};
 const mod=(v,n)=>((v%n)+n)%n;
@@ -94,7 +101,13 @@ function(t){ // 放大秒盤
     if(long)seg(String(mod(k/10,60)).padStart(2,'0'),P(O,8450,b),68);
   });
   line(C,P(C,-1800,a),15);
-  seg(t.hm,P(C,420,a),95);
+  const p=P(C,420,a),x=Math.max(150,Math.min(930,p[0]));
+  seg(t.hm,[x,p[1]],95);
+  if(acc+(t0?Date.now()-t0:0)>=864e5)reset();
+  const s=Math.floor((acc+(t0?Date.now()-t0:0))/1000),base=fg;
+  fg=t0?(light?'#c25e00':'#ffb000'):acc?(light?'#d9a066':'#8a6420'):'#808080';
+  seg([s/3600,s/60%60,s%60].map(v=>two(Math.floor(v))).join(':'),[x,p[1]+115],55);
+  fg=base;
 },
 function(t){ // 超大指針鐘
   const a=t.S*6,O=P(C,-1405,a),Q=P(C,-6530,a);
@@ -141,16 +154,32 @@ function draw(){
 }
 let x0=null,lock;
 async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch(e){}}
-function save(){try{localStorage.setItem('s',style);localStorage.setItem('l',light?'1':'0')}catch(e){}}
+function save(){try{localStorage.setItem('s',style);localStorage.setItem('t',t0);localStorage.setItem('a',acc);localStorage.setItem('l',light?'1':'0')}catch(e){}}
 function change(d){style=mod(style+d,6);save()}
-cv.addEventListener('pointerdown',e=>x0=e.clientX);
-cv.addEventListener('pointerup',e=>{
-  if(x0===null)return;const dx=e.clientX-x0;x0=null;awake();
-  if(Math.abs(dx)>40)change(dx<0?1:-1);else{light=!light;save()}
+const down=new Set();let first,y0,hold,multi=false,done=false;
+cv.addEventListener('pointerdown',e=>{
+  if(e.button)return;
+  down.add(e.pointerId);clearTimeout(hold);
+  if(down.size>1){multi=true;return}
+  first=e.pointerId;x0=e.clientX;y0=e.clientY;multi=done=false;
+  hold=setTimeout(()=>{done=true;startPause()},600);
 });
-addEventListener('keydown',e=>{if(e.key==='ArrowRight')change(1);if(e.key==='ArrowLeft')change(-1);if(e.key===' '){light=!light;save()}});
+cv.addEventListener('pointermove',e=>{if(e.pointerId===first&&Math.hypot(e.clientX-x0,e.clientY-y0)>15)clearTimeout(hold)});
+function up(e){
+  if(!down.delete(e.pointerId))return;
+  clearTimeout(hold);
+  if(e.pointerId===first)x0=e.clientX-x0;
+  if(down.size)return;
+  awake();
+  if(e.type==='pointercancel'||done)return;
+  if(multi){if(style===2)reset()}
+  else if(Math.abs(x0)>40)change(x0<0?1:-1);else toggle();
+}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')change(1);if(e.key==='ArrowLeft')change(-1);if(e.key===' ')toggle();if(e.key==='s'&&!e.repeat)startPause();if(e.key==='0'&&style===2)reset()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake()});
-awake();draw();
+paint();awake();draw();
 </script>
 </body>
 </html>
